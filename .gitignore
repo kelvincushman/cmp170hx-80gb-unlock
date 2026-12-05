@@ -1,0 +1,14 @@
+.build/
+.work/
+__pycache__/
+*.pyc
+*.ko
+*.ko.zst
+*.tar.xz
+*.o
+*.mod.c
+.*.cmd
+modules.order
+Module.symvers
+.env
+credentials*
