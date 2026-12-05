@@ -81,3 +81,41 @@ nvidia-smi:
 - FP8 Marlin kernels in vLLM also failed on sm_80 for this model.
 - llama.cpp GGUF path works perfectly — full GPU offload, no issues.
 - The 80 GB unlock allows 46 GB+ MoE models fully resident in VRAM (impossible on stock 8 GB card).
+
+---
+
+## Test 3: Qwen4-35B-A3B-OBLITERATED Q4_K_M (35.5 GB MoE)
+
+| Metric | Value |
+|--------|-------|
+| Model size | 35.5 GB (Q4_K_M, MoE 35B total / 3B active) |
+| VRAM used | 21,975 MiB / 81,920 MiB |
+| GPU offload | 99 layers (full) + per_layer_token_embd=CPU |
+| Context | 32,768 |
+| Prompt eval | **12.5 tok/s** (24 tokens, 1919 ms) |
+| Decode | **54.8 tok/s** (20 tokens, 347 ms) |
+| Architecture | qwen4exp (hybrid linear attention + MoE) |
+
+Sample output:
+> "Hi! 👋 How's it"
+
+Command:
+```bash
+llama-server -m Qwen4-35B-A3B-OBLITERATED-Q4_K_M.gguf \
+  --jinja -c 32768 -ngl 99 -ot "per_layer_token_embd=CPU" \
+  --host 0.0.0.0 --port 8080 --alias qwen4-35b
+```
+
+**Note:** vLLM cannot run this model on Ampere (linear attention unsupported).
+llama.cpp b13019 handles it perfectly with day-0 qwen4exp support.
+
+---
+
+## LAN Serving (Persistent)
+
+All models served via systemd service `llama-server.service`:
+- Endpoint: `http://192.168.55.241:8080/v1`
+- API key: `sk-local-lan`
+- Auto-restart on failure, enabled at boot
+- Pi coding agent configured via `~/.pi/agent/models.json`
+- OpenAI-compatible: works with any client (Open WebUI, LangChain, LiteLLM, etc.)
