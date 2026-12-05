@@ -119,3 +119,46 @@ All models served via systemd service `llama-server.service`:
 - Auto-restart on failure, enabled at boot
 - Pi coding agent configured via `~/.pi/agent/models.json`
 - OpenAI-compatible: works with any client (Open WebUI, LangChain, LiteLLM, etc.)
+
+---
+
+## Test 4: vLLM — Qwen3-Coder-30B-A3B FP8 (30 GB MoE)
+
+| Metric | Value |
+|--------|-------|
+| Engine | **vLLM 0.34.0** (CUDA graphs + torch.compile + FlashInfer) |
+| Model | Qwen3-Coder-30B-A3B FP8 (Qwen3MoeForCausalLM) |
+| VRAM used | 57,601 MiB / 81,920 MiB |
+| Context | 16,384 |
+| Decode | **145.1 tok/s** (300 tokens in 2068 ms) |
+| CUDA graphs | 51 piecewise + 51 full captured |
+| torch.compile | 49.7s AOT compilation (cached) |
+
+**vLLM is 2.6× faster than llama.cpp on the same hardware.**
+
+Fix required: system nvcc was CUDA 12.0, FlashInfer JIT needs 12.8+.
+Solution: set `CUDA_HOME` to torch's bundled CUDA 13.2 toolkit path.
+Pre-compiled kernels via `vllm download-kernels` also works.
+
+Command:
+```bash
+export CUDA_HOME=$(python3 -c "import torch.utils.cpp_extension; print(torch.utils.cpp_extension.CUDA_HOME)")
+vllm serve /path/to/qwen3-coder-30b-a3b-fp8 \
+  --trust-remote-code --gpu-memory-utilization 0.55 \
+  --max-model-len 16384 --host 0.0.0.0 --port 8000 \
+  --served-model-name qwen3-coder
+```
+
+---
+
+## Speed Comparison Summary
+
+| Engine | Model | Quant | Decode tok/s |
+|--------|-------|-------|-------------|
+| **vLLM 0.34** | **Qwen3-Coder-30B** | **FP8** | **145.1** |
+| llama.cpp | Nemotron-74B | Q4_K_M | 76.6 |
+| llama.cpp | Inkling-2-Mini | Q4_K | 67.2 |
+| llama.cpp | Qwen4-35B | Q4_K_M | 54.8 |
+
+vLLM wins for serving throughput (continuous batching, CUDA graphs, FP8 compute).
+llama.cpp wins for compatibility (Qwen4 hybrid attention, GGUF ecosystem).
