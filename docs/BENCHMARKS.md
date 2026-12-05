@@ -162,3 +162,45 @@ vllm serve /path/to/qwen3-coder-30b-a3b-fp8 \
 
 vLLM wins for serving throughput (continuous batching, CUDA graphs, FP8 compute).
 llama.cpp wins for compatibility (Qwen4 hybrid attention, GGUF ecosystem).
+
+---
+
+## Test 5: Strata — Qwen4-35B-A3B Balanced (.strata native)
+
+| Metric | Value |
+|--------|-------|
+| Engine | **Strata 0.2.28** (strata-q4-lite 0.1.75.1, CUDA 12) |
+| Model | Qwen4-35B-A3B Balanced.strata (22.6 GB) + PLE-Q8_0 (21.8 GB RAM) |
+| VRAM used | 69,637 MiB / 81,920 MiB |
+| Context | 32,768 (int8 KV) |
+| Parallel slots | 4 |
+| MTP | Active (spec=2, drafter 203 MiB + experts 254 MiB) |
+| Decode (warm) | **43.5 tok/s** (400 tokens in 9191 ms) |
+| Decode (cold) | 33.1 tok/s (first request warmup) |
+
+Strata provides native Qwen4 sparse attention + MTP speculative decoding +
+multi-user serving on Ampere. Slower per-request than llama.cpp on GA100
+(engine optimized for RTX 3090 sm_86), but 4 concurrent slots for LAN serving.
+
+Note: PLE table not memory-locked (RLIMIT_MEMLOCK) — up to 6% decode penalty.
+Fix: `ulimit -l unlimited` or systemd `LimitMEMLOCK=infinity`.
+
+Command:
+```bash
+strata launch --model Balanced --access lan --port 8080 \
+  --api-key sk-local-lan --context 32768 --mtp auto --parallel 4 \
+  --no-tui --yes --backend nvidia
+```
+
+---
+
+## Final Speed Comparison (All Engines, Same Hardware)
+
+| Engine | Model | Quant | Decode tok/s | Parallel | Best For |
+|--------|-------|-------|-------------|----------|----------|
+| **vLLM 0.34** | Qwen3-Coder-30B | FP8 | **145.1** | continuous | 🏆 Speed |
+| llama.cpp | Nemotron-74B | Q4_K_M | 76.6 | 1 | Big model |
+| llama.cpp | Inkling-2-Mini | Q4_K | 67.2 | 1 | Light |
+| llama.cpp | Qwen4-35B | Q4_K_M | 54.8 | 1 | Uncensored |
+| **Strata 0.2.28** | Qwen4-35B | Balanced | **43.5** | **4** | Multi-user LAN |
+| vLLM (eager) | Gemma 4 E2B | W4A16 | 11.3 | 1 | Bug workaround |
